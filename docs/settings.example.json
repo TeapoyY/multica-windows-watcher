@@ -1,0 +1,22 @@
+{
+  "project": "multica",
+  "context": "desktop-linux",
+  "databaseService": "postgres",
+  "backendService": "backend",
+  "frontendService": "frontend",
+  "backendContainerPort": 8080,
+  "frontendContainerPort": 3000,
+  "readyPath": "/readyz",
+  "webPath": "/health",
+  "apiPath": "/api/config",
+  "profiles": [],
+  "databaseProbe": false,
+  "enableRecovery": false,
+  "allowDatabaseRestart": false,
+  "allowDesktopStart": false,
+  "allowDedicatedDesktopRestart": false,
+  "intervalMinutes": 60,
+  "confirmSeconds": 20,
+  "cooldownMinutes": 15,
+  "verifySeconds": 90
+}
