@@ -18,6 +18,7 @@ try {
     if ($LASTEXITCODE -ne 0) {throw 'Test build failed'}
     dotnet .\tests\bin\Release\net10.0-windows\Tests.dll
     if ($LASTEXITCODE -ne 0) {throw 'Tests failed'}
+    & .\tests\HostPolicy.Tests.ps1
     foreach ($part in 'Cli','Desktop') {
         $sub=if($part -eq 'Cli'){'cli'}else{'ui'}
         dotnet publish "src\$part" -c Release --self-contained false -o (Join-Path $stage $sub) -v quiet

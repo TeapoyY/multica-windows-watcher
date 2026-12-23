@@ -39,7 +39,17 @@
 
 新实例可用 `.\Install.ps1 -Project multica -EnableRecovery` 创建并绑定容器。已有实例请先用上面的 CLI 执行 `check`，确认项目正确后执行 `bind`，再将配置文件中的 `enableRecovery` 改为 `true`。容器被重建后需要重新核实、绑定。请勿同时运行两个主动修复同一项目的工具。
 
-连续复测后才允许操作已绑定的原容器，每轮最多执行一次，带冷却和超时阻断。可启动已退出的容器、定向重启故障后端或前端。数据库重启、Docker Desktop 启动、专用 Docker Desktop 重启需要分别另行开启。不会强制终止 WSL、删除数据卷、重建容器、修改防火墙或重启电脑。
+连续复测后才允许操作已绑定的原容器，带冷却和超时阻断。可启动已退出的容器、定向重启故障后端或前端。数据库重启、Docker Desktop 启动、专用 Docker Desktop 重启需要分别另行开启。不会删除数据卷、重建容器、修改防火墙或重启电脑。
+
+### Docker 能列出容器，但详情查询超时
+
+从 0.2.0 起，在能核实本机专用 Docker 环境的情况下，程序会通过独立的容器列表读取映射端口，继续检查原有 HTTP 路径。容器详情仍标为未知。界面与离线报告分别显示查询阶段、超时、连接失败和未检测状态。
+
+**仅限专用主机**。绑定后将 `enableRecovery`、`allowDedicatedDesktopRestart` 和 `allowStalledDesktopRecovery` 设为 `true`，在健康时运行一次 `watcher.exe run` 建立可信记录。持续故障经多次核实后才允许恢复 Docker Desktop。若仍有原容器退出，会依次检查数据库、后端、前端，每个原容器最多启动一次。连续三次复验通过才标为已恢复。
+
+**高级选项** `allowDedicatedWslReset` 独立控制 WSL 恢复，默认关闭。它可以关闭 WSL，在停止服务持续卡住时定向结束已经核实的 WSL 服务进程。仅供只有 Docker 发行版、没有其他负载且当前进程已有管理员权限的专机使用。安装程序仍创建普通权限的计划任务，不会自行提权。启用前请阅读[风险和前置条件](docs/operations.md#dedicated-wsl-reset)。
+
+升级时先关闭旧版窗口，从新版解压目录运行 `.\Install.ps1 -Instance default`，实例名按实际配置替换。原有配置和绑定会保留，新增选项默认关闭。
 
 ## 本机文件
 

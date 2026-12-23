@@ -50,8 +50,11 @@ internal static class Program {
                         Console.Error.WriteLine($"Binding declined: {reading.Data.Problem}");return 3;
                     }
                     Store.Write(store.BindingPath,reading.Stack);
+                    File.Delete(store.ScopePath);
+                    if(reading.Data.Problem==Reason.None && reading.Scope!=null)
+                        Store.Write(store.ScopePath,new Witness(DateTimeOffset.UtcNow,reading.Scope));
                     if(Store.Read<Attempt>(store.AttemptPath) is { FailedRestart:not null } attemptAtBind)
-                        Store.Write(store.AttemptPath,attemptAtBind with{FailedRestart=null});
+                        Store.Write(store.AttemptPath,attemptAtBind with{FailedRestart=null,RestartTarget=null});
                     Console.WriteLine("Bound all three service identities. No services changed.");
                     return 0;
                 }

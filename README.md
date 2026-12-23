@@ -47,9 +47,17 @@ For a **new** instance on a dedicated project:
 
 For an existing instance, first run `watcher.exe check` and `watcher.exe bind` using the CLI above. Inspect the results and set `enableRecovery` to `true` in the local settings. Never run competing recovery tools for the same project. If containers are recreated, inspect them before binding again.
 
-- A repeated fault must select the same action twice. The watcher rechecks the engine, labels and immutable IDs before acting. One action is allowed per run. A cooldown and a persisted timeout latch limit retries.
+- A repeated fault must select the same action twice. The watcher rechecks the engine, labels and immutable IDs before acting. A cooldown and a persistent timeout latch limit retries.
 - It can start an exited original container or restart an unreachable backend or frontend. An unhealthy database restart, Docker Desktop startup and dedicated Desktop restart each require additional opt-in. See [scope and limitations](docs/operations.md).
-- It never creates containers, pulls images, deletes volumes, changes firewall rules, kills WSL services, or reboots Windows.
+- It never creates containers, pulls images, deletes volumes, changes firewall rules or reboots Windows.
+
+### When Docker lists containers but inspect times out
+
+Version 0.2.0 checks the original routes using a separate list of published ports when the local Docker Desktop engine can prove its scope. An incomplete inspection stays visible as `InspectTimeout`. You can distinguish an HTTP timeout from a connection failure in the dashboard and offline report.
+
+On a **dedicated** host, set `enableRecovery`, `allowDedicatedDesktopRestart` and `allowStalledDesktopRecovery` to `true` after binding. Run `watcher.exe run` while healthy to establish a local baseline. Repeated outages can then qualify for one Docker Desktop restart and targeted starts of any original services left stopped. The watcher checks three consecutive healthy samples before declaring recovery.
+
+**Advanced host option** — `allowDedicatedWslReset` is separate and off by default. It can shut down WSL and forcibly end a verified WSL service process stuck stopping. It requires an already elevated, exclusively dedicated Docker host. The installer continues to register a limited task. Read the [risks and prerequisites](docs/operations.md#dedicated-wsl-reset) before enabling it.
 
 ## Settings and data
 

@@ -31,8 +31,27 @@ internal sealed class Dashboard:Window {
         Result.Healthy=>L("All services healthy","服务运行正常"),Result.Recovered=>L("Service recovered","服务已恢复"),
         Result.Blocked=>L("Recovery blocked","恢复受阻"),Result.InProgress=>L("Recovery in progress","正在恢复"),
         Result.Alert=>L("Needs attention","需要检查"),_=>L("No data yet","还没有记录")};
-    private string Sub(Observation o)=>o.Plan.Action!=ActionKind.None?Reports.Describe(o.Plan):
-        o.Reason==Reason.None?L("Health check passed","巡检通过"):o.Reason.ToString();
+    private string Sub(Observation o)=>(o.Reason==Reason.None?o.Current.ScopeCheck:o.Reason) switch {
+        Reason.ListFailed=>L("Docker list failed","容器列表查询失败"),
+        Reason.InspectFailed=>L("Docker inspect failed","容器详情查询失败"),
+        Reason.InspectTimeout=>L("Docker inspect timed out","容器详情查询超时"),
+        Reason.ScopeChanged or Reason.BindingChanged=>L("Deployment changed","部署身份或挂载已变化"),
+        Reason.NoRecentScope=>L("No recent verified inventory","缺少近期健康记录"),
+        Reason.WaitingForRepeat=>L("Awaiting a repeat after cooldown","等待冷却后再次确认"),
+        Reason.SharedOrUnknownEngine=>L("Dedicated engine unverified","无法确认 Docker 独占"),
+        Reason.HostBusy=>L("Another client is active","其他客户端仍在操作"),
+        Reason.WslScopeUnknown=>L("Dedicated WSL unverified","无法确认 WSL 独占或权限"),
+        Reason.UnconfirmedCommand=>L("Previous action unconfirmed","上次操作尚未确认结束"),
+        Reason.WslResetFailed=>L("WSL reset unconfirmed","WSL 恢复未确认"),
+        Reason.AgentBusy=>L("Waiting for local daemons","等待本机执行端空闲"),
+        Reason.Cooldown=>L("Recovery cooldown","恢复冷却中"),
+        Reason.TimedOut=>L("Recovery command timed out","恢复命令超时"),
+        Reason.VerificationFailed=>L("Verification failed","复验未通过"),
+        Reason.RestartNotVerified=>L("New runtime unverified","无法确认新运行环境"),
+        _ when o.Plan.Action==ActionKind.RecoverStalledDesktop && o.Reason==Reason.None=>L("Desktop recovery verified","Docker 恢复已验证"),
+        _ when o.Reason!=Reason.None=>o.Reason.ToString(),
+        _=>o.Plan.Action!=ActionKind.None?Reports.Describe(o.Plan):L("Health check passed","巡检通过")
+    };
 
     internal Dashboard(Store store,bool demo,bool zh){
         this.store=store; this.demo=demo;this.zh=zh;
@@ -150,7 +169,8 @@ internal sealed class Dashboard:Window {
         int hits=new[]{s.Ready,s.Web,s.Api,s.Proxy}.Count(v=>v==200);
         bool known=s.Database!=State.Unknown; bool agents=config.Profiles.Length>0||s.Agents>0;
         cards.Put(Metric("docker",L("Containers","Docker 容器"),known?s.Running.ToString():"—","/ 3",L("Compose services","Compose 服务"),Blue));
-        cards.Put(Metric("pulse",L("HTTP probes","HTTP 检查"),known?hits.ToString():"—","/ 4",L("Successful responses","成功响应"),Normal),0,2);
+        bool probed=new[]{s.Ready,s.Web,s.Api,s.Proxy}.Any(x=>x!=null);
+        cards.Put(Metric("pulse",L("HTTP probes","HTTP 检查"),probed?hits.ToString():"—","/ 4",L("Successful responses","成功响应"),Normal),0,2);
         cards.Put(Metric("db",L("Database waits","数据库等待"),s.Locks==null?"—":$"{s.Locks+s.Wal}","",
             config.DatabaseProbe?L("Locks and WAL sync","锁与 WAL 同步等待"):L("Optional probe off","未启用可选检查"),Purple),0,4);
         cards.Put(Metric("monitor",L("Local daemons","本机执行端"),s.Agents>0?s.Online.ToString():"—",s.Agents>0?"/ "+s.Agents:"",
@@ -167,7 +187,8 @@ internal sealed class Dashboard:Window {
             line.Put(UI.Tag(ok==null?L("Unknown","未知"):ok==true?L("Pass","正常"):L("Check","检查"),ok==null?Muted:ok==true?Normal:Warn),0,3);
             rows.Children.Add(new Border{Child=line,BorderBrush=B("#ECF0F5"),BorderThickness=M(0,0,0,rows.Children.Count<5?1:0)});
         }
-        void Http(string icon,string name,int? code)=>Line(icon,name,code>0?"HTTP "+code:code==0?L("No reply","无响应"):"—",code==null?null:code==200);
+        void Http(string icon,string name,int? code)=>Line(icon,name,code>0?"HTTP "+code:code==0?L("No reply","无响应"):
+            code==-1?L("Timeout","超时"):"—",code==null?null:code==200);
         Http("pulse",L("Backend readiness","后端就绪"),s.Ready);
         Http("terminal",L("Backend API","后端 API"),s.Api);
         Http("globe",L("Frontend","前端服务"),s.Web);

@@ -7,14 +7,16 @@ namespace Watcher;
 public enum Role { Database, Backend, Frontend }
 public enum State { Unknown, Running, Exited, Unhealthy, Starting, Other }
 public enum Result { Unknown, Healthy, Alert, Recovered, Blocked, InProgress }
-public enum ActionKind { None, Start, Restart, StartDesktop, RestartDesktop }
+public enum ActionKind { None, Start, Restart, StartDesktop, RestartDesktop, RecoverStalledDesktop }
 public enum Reason {
     None, InvalidSettings, MissingSettings, Locked, InvalidContext, EngineOffline, InventoryUnavailable,
     MissingService, DuplicateService, WrongProject, MissingPort, StartupInProgress, NotRunning,
     DatabaseUnhealthy, BackendUnavailable, FrontendUnavailable, AgentUnavailable, DatabaseProbeFailed,
     DatabaseWaits, Unbound, BindingChanged, Cooldown, TimedOut, UnconfirmedCommand, CommandFailed,
     ReadOnly, EvidenceChanged, VerificationFailed, StorageError, UnexpectedError, PreviousRunInterrupted,
-    AgentBusy, DatabaseBusy, MigrationOrReadiness, DesktopStillRunning, SharedOrUnknownEngine
+    AgentBusy, DatabaseBusy, MigrationOrReadiness, DesktopStillRunning, SharedOrUnknownEngine,
+    ListFailed, InspectFailed, InspectTimeout, NoRecentScope, ScopeChanged, WaitingForRepeat,
+    HostBusy, WslScopeUnknown, WslResetFailed, DesktopStartFailed, RestartNotVerified
 }
 
 public sealed record Settings
@@ -35,6 +37,8 @@ public sealed record Settings
     public bool AllowDatabaseRestart { get; init; }
     public bool AllowDesktopStart { get; init; }
     public bool AllowDedicatedDesktopRestart { get; init; }
+    public bool AllowStalledDesktopRecovery { get; init; }
+    public bool AllowDedicatedWslReset { get; init; }
     public int IntervalMinutes { get; init; } = 60;
     public int ConfirmSeconds { get; init; } = 20;
     public int CooldownMinutes { get; init; } = 15;
@@ -47,7 +51,9 @@ public sealed record Settings
         && !s.EndsWith('.') && !Regex.IsMatch(s,@"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|\z)",RegexOptions.IgnoreCase);
     public bool Valid() {
         var services = Enum.GetValues<Role>().Select(Service).ToArray();
-        return Name(Project) && Name(Context) && services.All(Name) && services.Distinct().Count()==3 &&
+        return (!AllowDedicatedWslReset || AllowStalledDesktopRecovery) &&
+            (!AllowStalledDesktopRecovery || (AllowDedicatedDesktopRestart && Context=="desktop-linux")) &&
+            Name(Project) && Name(Context) && services.All(Name) && services.Distinct().Count()==3 &&
             BackendContainerPort is >0 and <=65535 && FrontendContainerPort is >0 and <=65535 &&
             new[]{ReadyPath,WebPath,ApiPath}.All(x=>x!=null && Regex.IsMatch(x,@"\A/[a-zA-Z0-9_./-]{0,150}\z")
                     && !x.Contains("//") && !x.Contains("..")) &&
@@ -71,6 +77,9 @@ public static class Codec
 public sealed record Sample {
     public DateTimeOffset At { get; init; } = DateTimeOffset.UtcNow;
     public Reason Probe { get; init; }
+    public int? ProbeExit { get; init; }
+    public int? KernelWaits { get; init; }
+    public Reason? ScopeCheck { get; init; }
     public State Database {get; init;}
     public State Backend {get; init;}
     public State Frontend {get; init;}
@@ -110,13 +119,18 @@ public sealed record Binding(string Context,string Engine,string Project,string 
         && Enum.GetValues<Role>().All(r=>Regex.IsMatch(Id(r)??"",@"\A[a-f0-9]{64}\z"))
         && new[]{Backend,Frontend,Database}.Distinct().Count()==3;
 }
-public sealed record Reading(Sample Data, Binding? Stack=null);
+// Dedicated scope is local control data. Partial inventory must never populate Stack.
+public sealed record DedicatedScope(Binding Stack,string Layout,Guid? Vm=null);
+public sealed record Witness(DateTimeOffset At,DedicatedScope Scope,DateTimeOffset? FirstStall=null,string? WaitGroup=null);
+public sealed record Reading(Sample Data, Binding? Stack=null,DedicatedScope? Scope=null,
+                             string? WaitGroup=null,DateTimeOffset? OldestStart=null);
 public sealed record Plan(ActionKind Action=ActionKind.None,Role? Service=null);
-public sealed record Observation(DateTimeOffset At, Result Status, Reason Reason, Sample Before, Sample Current, Plan Plan, int? Exit=null) {
+public sealed record Observation(DateTimeOffset At, Result Status, Reason Reason, Sample Before, Sample Current, Plan Plan,
+                                 int? Exit=null,int StartedOriginals=0) {
     public static Observation Failure(Reason reason) {
         var empty=new Sample{ Probe=reason };
         return new(DateTimeOffset.UtcNow,Result.Blocked,reason,empty,empty,new());
     }
     [JsonIgnore] public int ExitCode => Status switch {Result.Healthy or Result.Recovered=>0,Result.Alert=>2,_=>3};
 }
-public sealed record Attempt(DateTimeOffset At,bool Uncertain,Role? FailedRestart=null);
+public sealed record Attempt(DateTimeOffset At,bool Uncertain,Role? FailedRestart=null,Binding? RestartTarget=null);

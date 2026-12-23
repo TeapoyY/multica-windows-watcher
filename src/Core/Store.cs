@@ -11,6 +11,7 @@ public sealed class Store {
     public string BindingPath => Path.Combine(Root,"binding.json");
     public string LastPath => Path.Combine(Root,"latest.json");
     public string AttemptPath => Path.Combine(Root,"attempt.json");
+    public string ScopePath => Path.Combine(Root,"scope.json");
     public string TaskName => "MulticaWindowsWatcher-"+Instance;
     public Store(string instance="default",string? parent=null) {
         if(!Settings.Name(instance))throw new ArgumentException("Invalid instance.");

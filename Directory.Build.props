@@ -7,7 +7,7 @@
     <DebugType>none</DebugType>
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Company>Multica Windows Watcher contributors</Company>
     <Product>Multica Windows Watcher</Product>
     <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
